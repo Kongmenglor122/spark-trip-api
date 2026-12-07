@@ -3,10 +3,11 @@ from uuid import UUID
 from app import schemas
 from app.auth import get_current_driver
 from app.models import Trip
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.orm import Session
 from app.database import get_db
 from datetime import datetime, timezone
+from decimal import Decimal
 
 router = APIRouter(prefix="/trip", tags=["Trips"])
 
@@ -114,3 +115,11 @@ def delete_trip(
     db.commit()
 
     return Response(status_code=204)
+
+@router.get("/summary", response_model=schemas.TripSummary)
+def get_trip_summary(driver_id: str = Depends(get_current_driver), db: Session = Depends(get_db)) -> schemas.TripSummary:
+    statement = select(func.coalesce(func.sum(Trip.estimated_pay), Decimal("0.00"))).where(Trip.driver_id == UUID(driver_id))
+
+    total = db.execute(statement).scalar_one()
+
+    return schemas.TripSummary(total_estimated_pay=total)

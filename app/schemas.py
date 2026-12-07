@@ -34,3 +34,7 @@ class TripUpdatee(BaseModel):
     dropoff_count: int | None = Field(default=None, ge=1)
     estimated_minutes: int | None = Field(default=None, ge=1)
     trip_type: Literal["pickup", "shopping"] | None = None
+
+class TripSummary(BaseModel):
+    total_estimated_pay: Decimal
+
