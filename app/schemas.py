@@ -38,3 +38,6 @@ class TripUpdatee(BaseModel):
 class TripSummary(BaseModel):
     total_estimated_pay: Decimal
 
+class TripHours(BaseModel):
+    total_hours: Decimal = Field(ge=0, decimal_places=2)
+

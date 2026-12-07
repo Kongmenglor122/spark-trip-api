@@ -123,3 +123,20 @@ def get_trip_summary(driver_id: str = Depends(get_current_driver), db: Session =
     total = db.execute(statement).scalar_one()
 
     return schemas.TripSummary(total_estimated_pay=total)
+
+@router.get("/{trip_id}/hours", response_model=schemas.TripHours)
+def get_trip_hours(trip_id: UUID, driver_id: str = Depends(get_current_driver), db: Session = Depends(get_db)) -> schemas.TripHours:
+    statement = select(Trip).where(Trip.id == trip_id, Trip.driver_id == UUID(driver_id))
+
+    trip = db.scalar(statement)
+
+    if trip is None:
+        raise HTTPException(status_code=404, detail="Trip not found.")
+
+    if trip.ended_at is None:
+        raise HTTPException(status_code=409, detail="Trip is still ongoing.")
+
+    duration = trip.ended_at - trip.started_at
+    total_hours = Decimal(duration.total_seconds() / 3600).quantize(Decimal("0.01"))
+
+    return schemas.TripHours(total_hours=total_hours)
