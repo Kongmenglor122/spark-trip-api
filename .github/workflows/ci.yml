@@ -29,3 +29,56 @@ jobs:
 
       - name: Run tests
         run: python -m pytest -q
+
+  publish:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+      id-token: write
+
+    concurrency:
+      group: spark-trip-publish
+      cancel-in-progress: false
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Sign in to AWS
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::962424860964:role/spark-trip-github-publisher
+          aws-region: us-east-2
+
+      - name: Build, publish, and hand off to AWS
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          registry=962424860964.dkr.ecr.us-east-2.amazonaws.com
+          repository="$registry/spark-trip-api"
+          tag="$GITHUB_SHA-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+
+          aws ecr get-login-password --region us-east-2 \
+            | docker login --username AWS --password-stdin "$registry"
+
+          docker build --platform=linux/amd64 -t "$repository:$tag" .
+          docker push "$repository:$tag"
+
+          digest=$(aws ecr describe-images --repository-name spark-trip-api \
+            --image-ids "imageTag=$tag" \
+            --query 'imageDetails[0].imageDigest' --output text)
+
+          current_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [ "$GITHUB_SHA" != "$current_sha" ]; then
+            echo "main has moved. Skipping the deployment upload for this commit."
+            exit 0
+          fi
+
+          release_zip="$RUNNER_TEMP/spark-trip.zip"
+          bash deploy/ec2/package.sh "$repository@$digest" "$release_zip"
+
+          aws s3 cp "$release_zip" \
+            s3://spark-trip-releases-962424860964/releases/spark-trip.zip

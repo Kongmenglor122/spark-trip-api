@@ -1,0 +1,11 @@
+version: 0.0
+os: linux
+hooks:
+  ApplicationStart:
+    - location: hooks/start.sh
+      timeout: 300
+      runas: root
+  ValidateService:
+    - location: hooks/check.sh
+      timeout: 75
+      runas: root
